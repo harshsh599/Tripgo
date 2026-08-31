@@ -16,8 +16,14 @@ router.post('/', requireAuth, async (req, res, next) => {
       where: { id: booking_id },
     });
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
-    if (booking.user_id !== req.auth.userId && req.auth.role !== 'admin') {
-      return res.status(403).json({ error: 'Forbidden' });
+    const isOwner =
+      booking.user_id === req.auth.userId ||
+      (booking.user_email && req.auth.email && booking.user_email.toLowerCase() === req.auth.email.toLowerCase()) ||
+      req.auth.role === 'admin' ||
+      req.auth.isAdmin;
+
+    if (!isOwner) {
+      return res.status(403).json({ error: 'Forbidden: You do not own this booking' });
     }
 
     const gatewayOrderId = `ORD_${Date.now()}_${uuidv4().slice(0, 6).toUpperCase()}`;

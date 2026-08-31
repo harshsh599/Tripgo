@@ -63,10 +63,15 @@ router.post('/', requireAuth, async (req, res, next) => {
 // GET /api/bookings — user's booking history
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const { status, limit = 20, offset = 0 } = req.query;
+    const { status, limit = 50, offset = 0 } = req.query;
+
+    const userConditions = [{ user_id: req.auth.userId }];
+    if (req.auth.email) {
+      userConditions.push({ user_email: req.auth.email });
+    }
 
     const where = {
-      user_id: req.auth.userId,
+      OR: userConditions,
     };
     if (status) where.status = status;
 
@@ -75,8 +80,11 @@ router.get('/', requireAuth, async (req, res, next) => {
       include: {
         payments: {
           select: {
+            id: true,
             status: true,
             amount: true,
+            payment_method: true,
+            transaction_id: true,
             paid_at: true,
           },
         },
@@ -86,7 +94,57 @@ router.get('/', requireAuth, async (req, res, next) => {
       orderBy: { created_at: 'desc' },
     });
 
-    res.json({ bookings });
+    // Populate entity reference details (Hotel, Package, Transport)
+    const enrichedBookings = await Promise.all(
+      bookings.map(async (b) => {
+        let reference_name = `${b.booking_type} Reservation`;
+        let reference_image = null;
+        let reference_sub = null;
+
+        try {
+          if (b.booking_type === 'Hotel') {
+            const hotel = await prisma.hotel.findUnique({
+              where: { id: b.reference_id },
+              include: { destination: { select: { name: true } } },
+            });
+            if (hotel) {
+              reference_name = hotel.name;
+              reference_image = (Array.isArray(hotel.images) && hotel.images[0]) || null;
+              reference_sub = hotel.destination?.name || hotel.address;
+            }
+          } else if (b.booking_type === 'Package') {
+            const pkg = await prisma.package.findUnique({
+              where: { id: b.reference_id },
+              include: { destination: { select: { name: true } } },
+            });
+            if (pkg) {
+              reference_name = pkg.name;
+              reference_image = (Array.isArray(pkg.images) && pkg.images[0]) || null;
+              reference_sub = pkg.destination?.name ? `${pkg.destination.name} (${pkg.duration_days} Days)` : `${pkg.duration_days} Days`;
+            }
+          } else if (b.booking_type === 'Transport') {
+            const transport = await prisma.transport.findUnique({
+              where: { id: b.reference_id },
+            });
+            if (transport) {
+              reference_name = `${transport.operator || transport.type}: ${transport.source} ➔ ${transport.destination}`;
+              reference_sub = `${transport.type} · ${transport.seats_available} seats remaining`;
+            }
+          }
+        } catch (enrichErr) {
+          console.warn('Enrich booking detail error:', enrichErr.message);
+        }
+
+        return {
+          ...b,
+          reference_name,
+          reference_image,
+          reference_sub,
+        };
+      })
+    );
+
+    res.json({ bookings: enrichedBookings });
   } catch (err) {
     next(err);
   }

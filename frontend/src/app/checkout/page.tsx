@@ -12,9 +12,14 @@ function CheckoutContent() {
   const { getToken, isSignedIn } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const bookingId = searchParams.get("booking_id");
+  const initialBookingId = searchParams.get("booking_id");
+  const bookingTypeParam = searchParams.get("booking_type");
+  const referenceIdParam = searchParams.get("reference_id");
+  const amountParam = searchParams.get("amount");
 
+  const [activeBookingId, setActiveBookingId] = useState<string | null>(initialBookingId);
   const [loading, setLoading] = useState(false);
+  const [initializing, setInitializing] = useState(true);
   const [success, setSuccess] = useState(false);
   const [booking, setBooking] = useState<any>(null);
   const [paymentMethod, setPaymentMethod] = useState<"card" | "upi" | "netbanking">("card");
@@ -25,27 +30,70 @@ function CheckoutContent() {
 
   useEffect(() => {
     if (!isSignedIn) {
-      router.push(`/sign-in?redirect_url=/checkout?booking_id=${bookingId || ""}`);
+      const redirectQuery = initialBookingId
+        ? `booking_id=${initialBookingId}`
+        : `booking_type=${bookingTypeParam || ""}&reference_id=${referenceIdParam || ""}&amount=${amountParam || ""}`;
+      router.push(`/sign-in?redirect_url=/checkout?${redirectQuery}`);
       return;
     }
-    if (bookingId) {
-      getToken().then(token => {
-        if (token) api.getBooking(bookingId, token).then(res => setBooking(res.booking)).catch(() => {});
-      });
+
+    let isMounted = true;
+
+    async function initCheckout() {
+      try {
+        const token = await getToken();
+        if (!token) return;
+
+        if (initialBookingId) {
+          const res = await api.getBooking(initialBookingId, token);
+          if (isMounted && res.booking) {
+            setBooking(res.booking);
+            setActiveBookingId(res.booking.id);
+          }
+        } else if (bookingTypeParam && referenceIdParam && amountParam) {
+          // Auto create booking if navigated directly from package/destination
+          const res = await api.createBooking({
+            booking_type: bookingTypeParam,
+            reference_id: referenceIdParam,
+            travel_date: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+            guests: 1,
+            total_amount: Number(amountParam),
+          }, token);
+          if (isMounted && res.booking) {
+            setBooking(res.booking);
+            setActiveBookingId(res.booking.id);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to initialize booking:", err);
+      } finally {
+        if (isMounted) setInitializing(false);
+      }
     }
-  }, [isSignedIn, bookingId]);
+
+    initCheckout();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isSignedIn, initialBookingId, bookingTypeParam, referenceIdParam, amountParam]);
 
   const handleProcessPayment = async () => {
-    if (!bookingId) return;
+    if (!activeBookingId) {
+      alert("No active booking found to process.");
+      return;
+    }
     setLoading(true);
     try {
       const token = await getToken();
+      if (!token) throw new Error("Authentication token expired. Please re-login.");
+
       const methodName = paymentMethod === "card" ? "Credit / Debit Card" : paymentMethod === "upi" ? "UPI Payment" : "Net Banking";
-      const { payment } = await api.initiatePayment(bookingId, token!);
+      const { payment } = await api.initiatePayment(activeBookingId, token);
       await api.verifyPayment({
         payment_id: payment.id,
         payment_method: methodName,
-      }, token!);
+      }, token);
       setSuccess(true);
     } catch (err: any) {
       alert(err.message || "Payment failed. Please try again.");
@@ -237,7 +285,7 @@ function CheckoutContent() {
 
             <button
               onClick={handleProcessPayment}
-              disabled={loading || !bookingId}
+              disabled={loading || !activeBookingId}
               className="btn-primary"
               style={{ width: "100%", justifyContent: "center", fontSize: "1rem", padding: "0.875rem", marginTop: "1.5rem" }}
             >

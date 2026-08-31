@@ -66,7 +66,11 @@ export default function BookingsPage() {
           <h1 style={{ color: "white", fontSize: "2rem", fontWeight: 800, marginBottom: "0.5rem" }}>My Bookings</h1>
           <p style={{ color: "rgba(255,255,255,0.45)", marginBottom: "2rem" }}>Track and manage all your travel bookings.</p>
 
-          {bookings.length === 0 ? (
+          {loading ? (
+            <div style={{ textAlign: "center", padding: "4rem 0", color: "rgba(255,255,255,0.4)" }}>
+              Loading your bookings...
+            </div>
+          ) : bookings.length === 0 ? (
             <div style={{ textAlign: "center", padding: "4rem 0" }}>
               <Package size={48} style={{ color: "rgba(255,255,255,0.2)", marginBottom: "1rem" }} />
               <p style={{ color: "rgba(255,255,255,0.4)", marginBottom: "1.5rem" }}>No bookings yet. Start planning your trip!</p>
@@ -78,20 +82,43 @@ export default function BookingsPage() {
                 const sc = statusConfig[b.status] || statusConfig.Pending;
                 const StatusIcon = sc.icon;
                 const TypeIcon = typeIcons[b.booking_type] || Package;
+                const paymentInfo = Array.isArray(b.payments) && b.payments[0];
+
                 return (
                   <div key={b.id} style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: "1rem", padding: "1.5rem", display: "grid", gridTemplateColumns: "auto 1fr auto", gap: "1.5rem", alignItems: "center" }}>
-                    <div style={{ width: "52px", height: "52px", background: "rgba(0,102,255,0.08)", border: "1px solid rgba(0,102,255,0.15)", borderRadius: "12px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <TypeIcon size={22} color="#0066FF" />
+                    <div style={{
+                      width: "60px",
+                      height: "60px",
+                      background: b.reference_image ? `url(${b.reference_image}) center/cover no-repeat` : "rgba(0,102,255,0.08)",
+                      border: "1px solid rgba(0,102,255,0.15)",
+                      borderRadius: "12px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      overflow: "hidden",
+                    }}>
+                      {!b.reference_image && <TypeIcon size={24} color="#0066FF" />}
                     </div>
                     <div>
-                      <div style={{ color: "white", fontWeight: 700, fontSize: "1rem", marginBottom: "0.25rem" }}>
-                        {(b as any).reference_name || `${b.booking_type} Booking`}
+                      <div style={{ color: "white", fontWeight: 700, fontSize: "1.05rem", marginBottom: "0.25rem" }}>
+                        {b.reference_name || `${b.booking_type} Reservation`}
                       </div>
+                      {b.reference_sub && (
+                        <div style={{ color: "#60A5FA", fontSize: "0.82rem", marginBottom: "0.35rem" }}>
+                          {b.reference_sub}
+                        </div>
+                      )}
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", color: "rgba(255,255,255,0.45)", fontSize: "0.8rem" }}>
-                        <span>📅 Travel: {b.travel_date}</span>
-                        <span>📋 Booked: {b.created_at ? new Date(b.created_at).toISOString().split("T")[0] : "—"}</span>
-                        <span>💰 ₹{b.total_amount?.toLocaleString()}</span>
+                        <span>📅 Travel: {b.travel_date ? new Date(b.travel_date).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "—"}</span>
+                        <span>📋 Booked: {b.created_at ? new Date(b.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "—"}</span>
+                        <span>👥 {b.guests || 1} Guest(s)</span>
+                        <span style={{ color: "white", fontWeight: 700 }}>💰 ₹{Number(b.total_amount)?.toLocaleString()}</span>
                       </div>
+                      {paymentInfo && paymentInfo.transaction_id && (
+                        <div style={{ color: "rgba(0,212,170,0.8)", fontSize: "0.75rem", marginTop: "0.35rem" }}>
+                          ✓ Paid via {paymentInfo.payment_method || "Online"} (Ref: {paymentInfo.transaction_id})
+                        </div>
+                      )}
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "0.75rem" }}>
                       <div style={{ background: sc.bg, border: `1px solid ${sc.border}`, borderRadius: "9999px", padding: "0.3rem 0.875rem", color: sc.color, fontSize: "0.78rem", fontWeight: 700, display: "flex", alignItems: "center", gap: "0.35rem" }}>

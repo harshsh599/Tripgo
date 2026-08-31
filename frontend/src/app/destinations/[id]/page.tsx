@@ -6,7 +6,8 @@ import type { Metadata } from "next";
 
 async function getDestinationData(id: string) {
   try {
-    const res = await fetch(`http://localhost:5000/api/destinations/${id}`, { cache: "no-store" });
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+    const res = await fetch(`${apiBase}/destinations/${id}`, { cache: "no-store" });
     if (!res.ok) return null;
     const data = await res.json();
     return data.destination || null;
