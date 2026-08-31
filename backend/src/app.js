@@ -19,6 +19,9 @@ const { errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 
+// Enable proxy trust for Render / reverse proxies (fixes ERR_ERL_UNEXPECTED_X_FORWARDED_FOR)
+app.set('trust proxy', 1);
+
 // Security & parsing
 app.use(helmet({
   crossOriginResourcePolicy: false,
