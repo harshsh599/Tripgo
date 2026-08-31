@@ -46,7 +46,8 @@ const authLimiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-// Health check
+// Root & Health check
+app.get('/', (req, res) => res.json({ message: 'Trip-Go Backend API is running 🚀', health: '/api/health' }));
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
 // Routes
